@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>MAZEDOOM</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    background: #000;
+    overflow: hidden;
+    height: 100%;
+    width: 100%;
+    font-family: 'Share Tech Mono', 'Courier New', monospace;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  #canvas-wrap {
+    position: relative;
+    flex-shrink: 0;
+  }
+  #canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* Red flash overlay */
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: transparent;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* HUD */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    padding: 6px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #ff3300;
+    font-size: clamp(8px, 2vw, 11px);
+    text-shadow: 0 0 8px #ff2200;
+    pointer-events: none;
+    z-index: 11;
+    letter-spacing: 1px;
+  }
+  #hud-left { display: flex; flex-direction: column; gap: 2px; }
+  .hud-bar-wrap { display: flex; align-items: center; gap: 6px; }
+  .hud-bar {
+    width: 80px; height: 6px;
+    background: rgba(100,0,0,0.6);
+    border: 1px solid #660000;
+    position: relative;
+    overflow: hidden;
+  }
+  .hud-bar-fill {
+    position: absolute;
+    top: 0; left: 0; height: 100%;
+    background: linear-gradient(90deg, #ff2200, #ff6600);
+    box-shadow: 0 0 6px #ff4400;
+    transition: width 0.3s;
+  }
+
+  /* Scary message */
+  #msg {
+    position: absolute;
+    top: 38%;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #ff0000;
+    font-size: clamp(12px, 4.5vw, 20px);
+    font-weight: bold;
+    text-shadow: 0 0 30px #ff0000, 0 0 60px #ff0000;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 20;
+    white-space: nowrap;
+    letter-spacing: 3px;
+    line-height: 1.6;
+    transition: opacity 0.2s;
+  }
+
+  /* Scanlines */
+  #scanlines {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 12;
+  }
+
+  /* Vignette */
+  #vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.8) 100%);
+    pointer-events: none;
+    z-index: 12;
+  }
+
+  /* Controls */
+  #controls {
+    flex-shrink: 0;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 16px;
+    background: linear-gradient(to bottom, #0a0000, #000);
+    border-top: 1px solid #330000;
+  }
+
+  .ctrl-side {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+  }
+  .ctrl-row { display: flex; gap: 6px; }
+
+  .btn {
+    width: 56px; height: 56px;
+    background: rgba(80, 5, 5, 0.7);
+    border: 2px solid rgba(200, 40, 40, 0.6);
+    border-radius: 8px;
+    color: #ff4444;
+    font-size: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    cursor: pointer;
+    box-shadow: 0 0 12px rgba(200,0,0,0.2), inset 0 1px 0 rgba(255,80,80,0.15);
+    position: relative;
+    overflow: hidden;
+    transition: background 0.05s, box-shadow 0.05s;
+  }
+  .btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255,50,50,0);
+    transition: background 0.05s;
+  }
+  .btn.active {
+    background: rgba(180, 20, 20, 0.8);
+    box-shadow: 0 0 25px rgba(255,0,0,0.5), inset 0 0 15px rgba(255,0,0,0.2);
+    border-color: rgba(255, 80, 80, 0.9);
+  }
+  .btn-label {
+    font-size: 9px;
+    color: rgba(255,80,80,0.5);
+    letter-spacing: 1px;
+    margin-top: 2px;
+    text-align: center;
+  }
+  .btn-wrap { display: flex; flex-direction: column; align-items: center; }
+
+  #center-info {
+    text-align: center;
+    color: rgba(255,40,40,0.7);
+    font-size: 10px;
+    letter-spacing: 2px;
+    line-height: 1.8;
+    text-shadow: 0 0 8px #ff0000;
+  }
+  #level-num {
+    font-size: clamp(16px, 4vw, 20px);
+    color: #ff2200;
+    text-shadow: 0 0 15px #ff0000;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap">
+  <canvas id="canvas"></canvas>
+  <div id="overlay"></div>
+  <div id="scanlines"></div>
+  <div id="vignette"></div>
+  <div id="hud">
+    <div id="hud-left">
+      <div class="hud-bar-wrap">
+        <span>HP</span>
+        <div class="hud-bar"><div class="hud-bar-fill" id="hp-bar" style="width:66%"></div></div>
+        <span>66</span>
+      </div>
+      <div class="hud-bar-wrap">
+        <span>SN</span>
+        <div class="hud-bar"><div class="hud-bar-fill" id="san-bar" style="width:100%;background:linear-gradient(90deg,#00aaff,#0044ff)"></div></div>
+        <span id="san-val">100</span>
+      </div>
+    </div>
+    <div style="text-align:right; line-height:1.5">
+      <div>ЛАБИРИНТ <span id="level-disp" style="color:#ff6600">I</span></div>
+      <div style="font-size:0.85em; opacity:0.6">ВЫХОДА НЕТ</div>
+    </div>
+  </div>
+  <div id="msg">⚠ ВЫ ВИДЕЛИ ВЫХОД...<br>ОН ИСЧЕЗ ⚠</div>
+</div>
+
+<div id="controls">
+  <div class="ctrl-side">
+    <div class="ctrl-row">
+      <div class="btn-wrap">
+        <div class="btn" id="btnL">◄</div>
+        <div class="btn-label">ЛЕВО</div>
+      </div>
+      <div class="btn-wrap">
+        <div class="btn" id="btnR">►</div>
+        <div class="btn-label">ПРАВО</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="center-info">
+    <div id="level-num">#<span id="lvl-big">1</span></div>
+    <div>◈ DOOM MAZE ◈</div>
+  </div>
+
+  <div class="ctrl-side">
+    <div class="btn-wrap" style="margin-bottom:6px">
+      <div class="btn" id="btnF">▲</div>
+      <div class="btn-label">ВПЕРЁД</div>
+    </div>
+    <div class="btn-wrap">
+      <div class="btn" id="btnB">▼</div>
+      <div class="btn-label">НАЗАД</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ================================================================
+//  MAZEDOOM — Бесконечный Лабиринт
+//  Псевдо-3D рейкастинг в стиле DOOM
+// ================================================================
+
+const canvas = document.getElementById('canvas');
+const ctx    = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const msgEl   = document.getElementById('msg');
+const lvlBig  = document.getElementById('lvl-big');
+const levelDisp = document.getElementById('level-disp');
+const sanBar  = document.getElementById('san-bar');
+const sanVal  = document.getElementById('san-val');
+
+// ── Render resolution ──────────────────────────────────────────
+const RW = 320, RH = 180;
+
+function resize() {
+  const controlsEl = document.getElementById('controls');
+  const ctrlH = controlsEl.offsetHeight || 100;
+  const availW = window.innerWidth;
+  const availH = window.innerHeight - ctrlH;
+  const scale  = Math.min(availW / RW, availH / RH);
+  canvas.width  = RW;
+  canvas.height = RH;
+  const cw = Math.floor(RW * scale);
+  const ch = Math.floor(RH * scale);
+  canvas.style.width  = cw + 'px';
+  canvas.style.height = ch + 'px';
+  document.getElementById('canvas-wrap').style.width  = cw + 'px';
+  document.getElementById('canvas-wrap').style.height = ch + 'px';
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── Maze constants ─────────────────────────────────────────────
+const CELLS = 9;               // cells per side
+const GW = CELLS * 2 + 1;     // grid width (includes outer walls)
+const GH = CELLS * 2 + 1;     // grid height
+
+let grid = [];
+let exitGX = 0, exitGY = 0;
+let level  = 1;
+let sanity = 100;
+
+const ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X',
+               'XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX'];
+
+// ── Maze generation ─────────────────────────────────────────────
+function initGrid() {
+  grid = [];
+  for (let y = 0; y < GH; y++) grid[y] = new Array(GW).fill(1);
+}
+
+function makeMaze() {
+  initGrid();
+  const vis = Array.from({length: CELLS}, () => new Array(CELLS).fill(false));
+
+  function carve(cx, cy) {
+    vis[cy][cx] = true;
+    grid[cy*2+1][cx*2+1] = 0;
+    const dirs = [[0,-1],[1,0],[0,1],[-1,0]].sort(() => Math.random() - 0.5);
+    for (const [dx, dy] of dirs) {
+      const nx = cx+dx, ny = cy+dy;
+      if (nx>=0 && nx<CELLS && ny>=0 && ny<CELLS && !vis[ny][nx]) {
+        grid[cy*2+1+dy][cx*2+1+dx] = 0;
+        carve(nx, ny);
+      }
+    }
+  }
+  carve(0, 0);
+  placeExit();
+}
+
+function getExitCandidates() {
+  const cands = [];
+  // bottom wall — passage cells
+  for (let cx = 2; cx < CELLS; cx++) cands.push([cx*2+1, GH-1]);
+  // right wall — passage cells
+  for (let cy = 2; cy < CELLS; cy++) cands.push([GW-1, cy*2+1]);
+  return cands;
+}
+
+function placeExit(avoidX, avoidY) {
+  if (exitGX && exitGY) grid[exitGY][exitGX] = 1; // restore old exit
+  const cands = getExitCandidates().filter(([x,y]) => {
+    const dx = x - player.x, dy = y - player.y;
+    const tooNear = Math.sqrt(dx*dx+dy*dy) < 8;
+    const sameAsOld = (x === avoidX && y === avoidY);
+    return !tooNear && !sameAsOld;
+  });
+  const pick = cands.length > 0
+    ? cands[Math.floor(Math.random() * cands.length)]
+    : getExitCandidates()[0];
+  exitGX = pick[0];
+  exitGY = pick[1];
+  grid[exitGY][exitGX] = 2; // exit marker
+}
+
+// ── Player ──────────────────────────────────────────────────────
+const player = { x: 1.5, y: 1.5, angle: 0 };
+const MOVE_SPEED = 0.055;
+const ROT_SPEED  = 0.038;
+
+// ── Input ───────────────────────────────────────────────────────
+const keys = { left:false, right:false, fwd:false, back:false };
+
+function isWall(x, y) {
+  const gx = Math.floor(x), gy = Math.floor(y);
+  if (gx < 0 || gx >= GW || gy < 0 || gy >= GH) return true;
+  return grid[gy][gx] !== 0;
+}
+function canOccupy(x, y) {
+  const m = 0.22;
+  return !isWall(x-m, y-m) && !isWall(x+m, y-m)
+      && !isWall(x-m, y+m) && !isWall(x+m, y+m);
+}
+function tryMove(dx, dy) {
+  const nx = player.x + dx, ny = player.y + dy;
+  if      (canOccupy(nx, ny))        { player.x = nx; player.y = ny; }
+  else if (canOccupy(nx, player.y))  { player.x = nx; }
+  else if (canOccupy(player.x, ny))  { player.y = ny; }
+}
+
+// ── Time & atmosphere ───────────────────────────────────────────
+let time = 0;
+// Small static "texture" table for wall variation
+const NOISE = new Uint8Array(512);
+for (let i = 0; i < 512; i++) NOISE[i] = Math.random() * 60 | 0;
+
+// ── Raycasting ──────────────────────────────────────────────────
+const FOV       = 1.15;        // radians (~66°)
+const HALF_FOV  = FOV / 2;
+const MAX_DIST  = 18;
+const SHADE_MAX = 16;          // max shade steps
+
+function wallShade(dist) {
+  return Math.max(0, Math.min(1, 1 - dist / MAX_DIST));
+}
+
+function renderFrame() {
+  const imgData = ctx.createImageData(RW, RH);
+  const px = imgData.data;
+
+  // ── Ceiling & floor ──────────────────────────────────────────
+  const midY = RH / 2;
+  for (let y = 0; y < RH; y++) {
+    for (let x = 0; x < RW; x++) {
+      const i = (y * RW + x) * 4;
+      if (y < midY) {
+        // Ceiling: near-black with slight upward gradient
+        const t = y / midY;
+        const v = t * 18 | 0;
+        px[i] = v; px[i+1] = v>>1; px[i+2] = 0; px[i+3] = 255;
+      } else {
+        // Floor: dark brownish, brighter near horizon
+        const t = (y - midY) / midY;
+        const v = (t * 55 + 5) | 0;
+        px[i] = v; px[i+1] = (v*0.45)|0; px[i+2] = 0; px[i+3] = 255;
+      }
+    }
+  }
+
+  // ── Cast one ray per column ─────────────────────────────────
+  let exitSeen = false;
+
+  for (let col = 0; col < RW; col++) {
+    const rayAngle = player.angle - HALF_FOV + (col / RW) * FOV;
+    const cosA = Math.cos(rayAngle);
+    const sinA = Math.sin(rayAngle);
+
+    // DDA
+    let mapX = Math.floor(player.x);
+    let mapY = Math.floor(player.y);
+
+    const ddx = Math.abs(1 / (cosA || 1e-10));
+    const ddy = Math.abs(1 / (sinA || 1e-10));
+
+    const stepX = cosA < 0 ? -1 : 1;
+    const stepY = sinA < 0 ? -1 : 1;
+
+    let sdx = cosA < 0 ? (player.x - mapX)*ddx : (mapX+1-player.x)*ddx;
+    let sdy = sinA < 0 ? (player.y - mapY)*ddy : (mapY+1-player.y)*ddy;
+
+    let side = 0, cellVal = 1;
+    let perpDist = MAX_DIST;
+
+    for (let step = 0; step < 80; step++) {
+      if (sdx < sdy) { sdx += ddx; mapX += stepX; side = 0; }
+      else           { sdy += ddy; mapY += stepY; side = 1; }
+
+      if (mapX < 0 || mapX >= GW || mapY < 0 || mapY >= GH) {
+        perpDist = MAX_DIST; break;
+      }
+      cellVal = grid[mapY][mapX];
+      if (cellVal !== 0) {
+        perpDist = side === 0 ? sdx - ddx : sdy - ddy;
+        break;
+      }
+    }
+
+    const dist = Math.max(0.08, perpDist);
+
+    // Wall hit X for texture variation
+    let wallX;
+    if (side === 0) wallX = player.y + perpDist * sinA;
+    else            wallX = player.x + perpDist * cosA;
+    wallX -= Math.floor(wallX);
+
+    // ── Color ─────────────────────────────────────────────────
+    let r, g, b;
+
+    if (cellVal === 2) {
+      // EXIT — pulsing sickly yellow-green
+      exitSeen = true;
+      const pulse = 0.6 + 0.4 * Math.abs(Math.sin(time * 3.5));
+      r = (220 * pulse) | 0;
+      g = (200 * pulse) | 0;
+      b = 0;
+      if (side === 1) { r = (r * 0.65)|0; g = (g * 0.65)|0; }
+    } else {
+      // Stone wall — brownish red with slight texture
+      const noise = NOISE[(Math.floor(wallX * 8) + mapY * 7 + mapX * 3) & 511];
+      const base = 130 + noise;
+      r = base; g = (base * 0.55)|0; b = (base * 0.22)|0;
+      // Dim side faces
+      if (side === 1) { r = (r * 0.62)|0; g = (g * 0.62)|0; b = (b * 0.62)|0; }
+      // Distance shading
+      const shade = wallShade(dist);
+      // Torch flicker
+      const flicker = 0.88 + 0.12 * Math.sin(time * 17 + col * 0.3);
+      r = (r * shade * flicker) | 0;
+      g = (g * shade * flicker) | 0;
+      b = (b * shade * flicker) | 0;
+    }
+
+    // Clamp
+    r = Math.min(255, Math.max(0, r));
+    g = Math.min(255, Math.max(0, g));
+    b = Math.min(255, Math.max(0, b));
+
+    // ── Draw column ───────────────────────────────────────────
+    const wallH   = Math.floor(RH / dist);
+    const wallTop = Math.max(0,    Math.floor((RH - wallH) / 2));
+    const wallBot = Math.min(RH-1, Math.floor((RH + wallH) / 2));
+
+    for (let row = wallTop; row <= wallBot; row++) {
+      const idx = (row * RW + col) * 4;
+      px[idx]   = r;
+      px[idx+1] = g;
+      px[idx+2] = b;
+      px[idx+3] = 255;
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+
+  // Crosshair
+  ctx.strokeStyle = 'rgba(255,120,80,0.75)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(RW/2-5, RH/2); ctx.lineTo(RW/2+5, RH/2);
+  ctx.moveTo(RW/2, RH/2-5); ctx.lineTo(RW/2, RH/2+5);
+  ctx.stroke();
+
+  return exitSeen;
+}
+
+// ── Exit disappear logic ─────────────────────────────────────────
+let exitSeenFrames = 0;
+let glitching      = false;
+let glitchTimer    = 0;
+let msgTimer       = 0;
+
+function triggerExitGone() {
+  glitching   = true;
+  glitchTimer = 80;
+  msgTimer    = 130;
+
+  const oldX = exitGX, oldY = exitGY;
+  placeExit(oldX, oldY);
+
+  level++;
+  sanity = Math.max(5, sanity - Math.floor(Math.random() * 8 + 4));
+
+  const rom = ROMAN[Math.min(level-1, ROMAN.length-1)];
+  lvlBig.textContent  = level;
+  levelDisp.textContent = rom;
+  sanBar.style.width  = sanity + '%';
+  sanVal.textContent  = sanity;
+
+  msgEl.style.opacity = '1';
+}
+
+// ── Game loop ────────────────────────────────────────────────────
+let lastTs = 0;
+
+function loop(ts) {
+  const raw  = ts - lastTs;
+  lastTs     = ts;
+  const dt   = Math.min(raw / 16.67, 3.0); // normalized to 60fps
+  time      += 0.016 * dt;
+
+  // Movement
+  if (keys.left)  player.angle -= ROT_SPEED * dt;
+  if (keys.right) player.angle += ROT_SPEED * dt;
+  if (keys.fwd)   tryMove( Math.cos(player.angle)*MOVE_SPEED*dt,  Math.sin(player.angle)*MOVE_SPEED*dt);
+  if (keys.back)  tryMove(-Math.cos(player.angle)*MOVE_SPEED*dt, -Math.sin(player.angle)*MOVE_SPEED*dt);
+
+  // Render
+  const exitSeen = renderFrame();
+
+  // Exit detection
+  if (!glitching) {
+    if (exitSeen) {
+      exitSeenFrames++;
+      if (exitSeenFrames > 45) {
+        exitSeenFrames = 0;
+        triggerExitGone();
+      }
+    } else {
+      exitSeenFrames = 0;
+    }
+  }
+
+  // Glitch effect
+  if (glitching) {
+    glitchTimer -= dt;
+    const t = glitchTimer / 80;
+    if (Math.random() > 0.4) {
+      overlay.style.background = `rgba(255,0,0,${t * 0.5 * Math.random()})`;
+    } else {
+      overlay.style.background = 'transparent';
+    }
+    if (glitchTimer <= 0) {
+      glitching = false;
+      overlay.style.background = 'transparent';
+    }
+  }
+
+  // Message timer
+  if (msgTimer > 0) {
+    msgTimer -= dt;
+    if (msgTimer <= 0) msgEl.style.opacity = '0';
+  }
+
+  requestAnimationFrame(loop);
+}
+
+// ── Button setup ─────────────────────────────────────────────────
+function bindBtn(id, key) {
+  const el = document.getElementById(id);
+  const on  = (e) => { e.preventDefault(); keys[key] = true;  el.classList.add('active'); };
+  const off = (e) => { e.preventDefault(); keys[key] = false; el.classList.remove('active'); };
+  el.addEventListener('pointerdown',  on,  { passive: false });
+  el.addEventListener('pointerup',    off, { passive: false });
+  el.addEventListener('pointerleave', off, { passive: false });
+  el.addEventListener('pointercancel',off, { passive: false });
+}
+bindBtn('btnL', 'left');
+bindBtn('btnR', 'right');
+bindBtn('btnF', 'fwd');
+bindBtn('btnB', 'back');
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (e.key==='ArrowLeft'  || e.key==='a' || e.key==='A') keys.left  = true;
+  if (e.key==='ArrowRight' || e.key==='d' || e.key==='D') keys.right = true;
+  if (e.key==='ArrowUp'    || e.key==='w' || e.key==='W') keys.fwd   = true;
+  if (e.key==='ArrowDown'  || e.key==='s' || e.key==='S') keys.back  = true;
+});
+document.addEventListener('keyup', e => {
+  if (e.key==='ArrowLeft'  || e.key==='a' || e.key==='A') keys.left  = false;
+  if (e.key==='ArrowRight' || e.key==='d' || e.key==='D') keys.right = false;
+  if (e.key==='ArrowUp'    || e.key==='w' || e.key==='W') keys.fwd   = false;
+  if (e.key==='ArrowDown'  || e.key==='s' || e.key==='S') keys.back  = false;
+});
+
+// ── Init ─────────────────────────────────────────────────────────
+makeMaze();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
